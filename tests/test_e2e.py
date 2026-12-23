@@ -1599,3 +1599,78 @@ def test_every_subcommand_defines_the_flags_its_handler_reads():
         }
         missing.extend(f"{name}: handler reads a.{attr}, parser never defines it" for attr in sorted(read - defined))
     assert not missing, "\n".join(missing)
+
+
+def test_version_flag_prints_installed_version(capsys):
+    from importlib import metadata
+
+    from vlm_eval import cli
+
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--version"])
+    out = capsys.readouterr()
+    assert e.value.code == 0
+    assert out.out == f"vlm-eval {metadata.version('vlm-eval')}\n"
+    assert out.err == ""
+
+
+def test_version_flag_needs_no_subcommand(monkeypatch, capsys):
+    from vlm_eval import cli
+
+    def fail(a):
+        raise AssertionError("no handler may run for --version")
+
+    monkeypatch.setattr(cli, "cmd_status", fail)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--version"])
+    assert e.value.code == 0
+    assert "required" not in capsys.readouterr().err
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--version", "status"])
+    assert e.value.code == 0
+
+
+def test_version_flag_without_metadata_says_unknown(monkeypatch, capsys):
+    from importlib import metadata
+
+    from vlm_eval import cli
+
+    def missing(name):
+        raise metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(cli.metadata, "version", missing)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--version"])
+    assert e.value.code == 0
+    assert capsys.readouterr().out == "vlm-eval unknown\n"
+
+
+def test_version_comes_only_from_metadata(monkeypatch, capsys):
+    from importlib import metadata
+
+    from vlm_eval import cli
+
+    real = metadata.version("vlm-eval")  # read before the lookup is patched
+    monkeypatch.setattr(cli.metadata, "version", lambda name: "9.9.9-test")
+    with pytest.raises(SystemExit):
+        cli.main(["--version"])
+    assert capsys.readouterr().out == "vlm-eval 9.9.9-test\n"
+    for src in Path(cli.__file__).parent.rglob("*.py"):
+        assert real not in src.read_text(), f"{src} hard-codes the installed version"
+
+
+def test_bare_invocation_still_requires_a_subcommand():
+    from vlm_eval import cli
+
+    with pytest.raises(SystemExit) as e:
+        cli.build_parser().parse_args([])
+    assert e.value.code != 0
+
+
+def test_help_lists_version_flag(capsys):
+    from vlm_eval import cli
+
+    with pytest.raises(SystemExit) as e:
+        cli.main(["--help"])
+    assert e.value.code == 0
+    assert "--version" in capsys.readouterr().out
