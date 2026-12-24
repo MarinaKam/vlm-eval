@@ -30,6 +30,7 @@ import json
 import platform
 import sys
 import time
+from importlib import metadata
 from pathlib import Path
 
 from . import calibration, dataset, metrics, pipeline_config, preconditions, provenance, report, review, runner
@@ -1664,6 +1665,18 @@ def cmd_compare(a) -> None:
     print(f"wrote {out}")
 
 
+def _installed_version() -> str:
+    """The version of the installed `vlm-eval` distribution, read from its package metadata.
+
+    `pyproject.toml` stays the only place the version is written. A plain checkout with no installed
+    metadata gets "unknown" instead of an exception, so `--version` never crashes.
+    """
+    try:
+        return metadata.version("vlm-eval")
+    except metadata.PackageNotFoundError:
+        return "unknown"
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Every command and flag, built without parsing anything.
 
@@ -1672,6 +1685,7 @@ def build_parser() -> argparse.ArgumentParser:
     only when somebody runs that one command — which is exactly how it reached a user once.
     """
     p = argparse.ArgumentParser(prog="vlm-eval")
+    p.add_argument("--version", action="version", version=f"%(prog)s {_installed_version()}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("download")
